@@ -35,35 +35,20 @@ void arena_destroy(Arena* arena) {
 }
 
 typedef enum {
-    INC_PTR,
-    DEC_PTR,
-    INC_VAL,
-    DEC_VAL,
+    MOVE_PTR,
+    ADD_VAL,
     OUT_VAL,
     IN_VAL,
     JUMP_FWD,
-    JUMP_BCK,
-    EXIT
+    JUMP_BCK
 } CmdType;
 
 typedef struct {
     CmdType type;
+    int16_t val;
     int line;
     int col;
 } Token;
-
-typedef enum {
-    NODE_COMMAND,
-    NODE_LOOP,
-} NodeType;
-
-typedef struct ASTNode {
-    NodeType type;
-    Token token;
-    struct ASTNode* first_child;
-    struct ASTNode* last_child;
-    struct ASTNode* next_sibling;
-} ASTNode;
 
 Token* tokenize(const char* input, int* token_count, Arena* arena) {
     size_t input_length = strlen(input);
@@ -76,12 +61,53 @@ Token* tokenize(const char* input, int* token_count, Arena* arena) {
         ++col;
 
         CmdType type;
+        int16_t val = 0;
         int is_cmd = 1;
         switch (c) {
-            case '>': type = INC_PTR; break;
-            case '<': type = DEC_PTR; break;
-            case '+': type = INC_VAL; break;
-            case '-': type = DEC_VAL; break;
+            case '>':
+                if (index > 0 && tokens[index - 1].type == MOVE_PTR) {
+                    if (++tokens[index - 1].val == 0) {
+                        --index;
+                    }
+                    is_cmd = 0;
+                } else {
+                    type = MOVE_PTR;
+                    val = 1;
+                }
+                break;
+            case '<':
+                if (index > 0 && tokens[index - 1].type == MOVE_PTR) {
+                    if (--tokens[index - 1].val == 0) {
+                        --index;
+                    }
+                    is_cmd = 0;
+                } else {
+                    type = MOVE_PTR;
+                    val = -1;
+                }
+                break;
+            case '+':
+                if (index > 0 && tokens[index - 1].type == ADD_VAL) {
+                    if (++tokens[index - 1].val == 0) {
+                        --index;
+                    }
+                    is_cmd = 0;
+                } else {
+                    type = ADD_VAL;
+                    val = 1;
+                }
+                break;
+            case '-':
+                if (index > 0 && tokens[index - 1].type == ADD_VAL) {
+                    if (--tokens[index - 1].val == 0) {
+                        --index;
+                    }
+                    is_cmd = 0;
+                } else {
+                    type = ADD_VAL;
+                    val = -1;
+                }
+                break;
             case '.': type = OUT_VAL; break;
             case ',': type = IN_VAL; break;
             case '[':
@@ -106,6 +132,7 @@ Token* tokenize(const char* input, int* token_count, Arena* arena) {
 
         if (is_cmd) {
             tokens[index].type = type;
+            tokens[index].val = val;
             tokens[index].line = line;
             tokens[index].col = col;
             ++index;
@@ -120,6 +147,19 @@ Token* tokenize(const char* input, int* token_count, Arena* arena) {
     *token_count = index;
     return tokens;
 }
+
+typedef enum {
+    NODE_COMMAND,
+    NODE_LOOP,
+} NodeType;
+
+typedef struct ASTNode {
+    NodeType type;
+    Token token;
+    struct ASTNode* first_child;
+    struct ASTNode* last_child;
+    struct ASTNode* next_sibling;
+} ASTNode;
 
 ASTNode* parse(Token* tokens, int token_length, int* index, Arena* arena) {
     ASTNode* root = (ASTNode*)arena_alloc(arena, sizeof(ASTNode));
@@ -142,6 +182,9 @@ ASTNode* parse(Token* tokens, int token_length, int* index, Arena* arena) {
         } else if (t.type == JUMP_BCK) {
             return root;
         } else {
+            if ((t.type == MOVE_PTR || t.type == ADD_VAL) && t.val == 0) {
+                continue;
+            }
             ASTNode* leaf = (ASTNode*)arena_alloc(arena, sizeof(ASTNode));
             leaf->type = NODE_COMMAND;
             leaf->token = t;
@@ -157,3 +200,12 @@ ASTNode* parse(Token* tokens, int token_length, int* index, Arena* arena) {
 
     return root;
 }
+
+typedef enum {
+    IR_MOVE_PTR,
+    IR_ADD_VAL,
+    IR_OUT_VAL,
+    IR_IN_VAL,
+    IR_JUMP_FWD,
+    IR_JUMP_BCK,
+} IRType;

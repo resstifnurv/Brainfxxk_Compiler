@@ -11,25 +11,15 @@ void execute(ASTNode* node, BFVM* vm) {
     }
     if (node->type == NODE_COMMAND) {
         switch (node->token.type) {
-            case INC_PTR:
-                vm->ptr++;
-                if (vm->ptr >= 30000) {
+            case MOVE_PTR:
+                vm->ptr += node->token.val;
+                if (vm->ptr >= 30000 || vm->ptr < 0) {
                     printf("[Interpreter] Pointer out of bounds at line %d, col %d.\n", node->token.line, node->token.col);
                     exit(1);
                 }
                 break;
-            case DEC_PTR:
-                vm->ptr--;
-                if (vm->ptr < 0) {
-                    printf("[Interpreter] Pointer out of bounds at line %d, col %d.\n", node->token.line, node->token.col);
-                    exit(1);
-                }
-                break;
-            case INC_VAL:
-                vm->cells[vm->ptr]++;
-                break;
-            case DEC_VAL:
-                vm->cells[vm->ptr]--;
+            case ADD_VAL:
+                vm->cells[vm->ptr] += node->token.val;
                 break;
             case OUT_VAL:
                 putchar(vm->cells[vm->ptr]);
